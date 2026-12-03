@@ -1,0 +1,35 @@
+# Copy each tool's formula from its latest GitHub release into Formula/.
+# Pull, not push: the tool repos need no token for this one.
+name: sync
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch formulae
+        run: |
+          mkdir -p Formula
+          while read -r tool; do
+            [ -n "$tool" ] || continue
+            url="https://github.com/${GITHUB_REPOSITORY_OWNER}/${tool}/releases/latest/download/${tool}.rb"
+            if curl -fsSL --retry 2 -o "/tmp/${tool}.rb" "$url" && grep -q "^class " "/tmp/${tool}.rb"; then
+              mv "/tmp/${tool}.rb" "Formula/${tool}.rb"
+              echo "ok: ${tool}"
+            else
+              echo "no formula yet for ${tool} (${url})"
+            fi
+          done < tools.txt
+      - name: Commit if anything changed
+        run: |
+          git add Formula
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync formulae from the latest releases"
+          git push
