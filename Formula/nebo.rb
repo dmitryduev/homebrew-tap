@@ -1,25 +1,25 @@
 class Nebo < Formula
   desc "Terminal sky atlas: the live sky where you are, checked against JPL Horizons"
   homepage "https://github.com/dmitryduev/nebo"
-  version "0.1.0"
+  version "0.1.1"
   if OS.mac?
     if Hardware::CPU.arm?
-      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.0/nebo-aarch64-apple-darwin.tar.gz"
-      sha256 "c660dda21fe6a226bb3e73b57007fc8d269d26029aa37772b95280e9bec4b58f"
+      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.1/nebo-aarch64-apple-darwin.tar.gz"
+      sha256 "082a469ac72284d595998041e270027b7ffff3299576fc6a898ca2ce561d7355"
     end
     if Hardware::CPU.intel?
-      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.0/nebo-x86_64-apple-darwin.tar.gz"
-      sha256 "648ce72e3ed8e0a0c86713fe8757480d9fc0a7f0cf9398897e5523557a16c655"
+      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.1/nebo-x86_64-apple-darwin.tar.gz"
+      sha256 "2f591dfaad2635513a411e6cf64c312a47f785a72ddf4b6c5cc469ff94a0e408"
     end
   end
   if OS.linux?
     if Hardware::CPU.arm?
-      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.0/nebo-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "3c762e074a37e1e42544c9973536cf093a746d6d81ec30ef5b74cb5c2c5272f1"
+      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.1/nebo-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "8bfb6d0b2766f564826cd1a2dfeb836d5259b002f602ee4c54b81396526bb4ca"
     end
     if Hardware::CPU.intel?
-      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.0/nebo-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "ed5dcb09e78fbbf2ec6fea4fbaf7360980fee26f652e6032df30b8b30b9eae89"
+      url "https://github.com/dmitryduev/nebo/releases/download/v0.1.1/nebo-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "9ab4786e1914f09d72a8a4cf0302434c331356a194fe2ca84df0b1aa9253ddf3"
     end
   end
   license "MIT"
