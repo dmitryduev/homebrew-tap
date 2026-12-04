@@ -29,16 +29,20 @@ CI. Nothing is built or uploaded from a laptop.
 2. Wait for `ci` to pass on that commit.
 3. `git tag v0.1.1 && git push origin v0.1.1`. The tag is exactly `v` and the version; dist would
    accept other spellings, and the install line and `<tool> update` would not.
+4. When the release is up, `gh workflow run sync -R dmitryduev/homebrew-tap`, then look at the
+   version in `Formula/<tool>.rb`.
 
-The `Release` workflow then builds six targets (macOS arm64 and Intel; Linux x86_64 and arm64,
-each gnu and musl) and publishes a GitHub Release with the archives, their checksums,
-`<tool>-installer.sh` and `<tool>.rb`. That is the whole release:
+The `Release` workflow builds six targets (macOS arm64 and Intel; Linux x86_64 and arm64, each
+gnu and musl) and publishes a GitHub Release with the archives, their checksums,
+`<tool>-installer.sh` and `<tool>.rb`: 16 files, or 15 when `dist-manifest.json` did not make
+it, which has happened and harms nothing. That is the whole release:
 
 - `curl -LsSf https://dmitryduev.github.io/<tool>/install.sh | sh` runs `docs/install.sh`, which
   fetches the installer of whatever release is the latest when it runs. Nothing is deployed.
 - `<tool> update` asks GitHub for the latest release and runs its installer.
-- This tap copies the formula within six hours. To have it now:
-  `gh workflow run sync -R dmitryduev/homebrew-tap`, then look at the version in `Formula/<tool>.rb`.
+- This tap takes the formula in step 4. Its schedule would fetch it within six hours as well,
+  but GitHub switches a schedule off in a public repository after 60 days without a commit, so
+  the step is not optional.
 
 A release candidate is a version such as `0.2.0-rc.1` tagged `v0.2.0-rc.1`. It is published as a
 pre-release, and neither the install line, `update` nor the tap moves to it. A bad release is
@@ -46,15 +50,23 @@ fixed by the next one; a tag is never moved.
 
 ### Once, when a tool goes public
 
-1. Add its name to `tools.txt` here.
-2. Switch on GitHub Pages from the `docs` folder:
+The private repository holds release candidates, some with the installers of earlier designs,
+and their runs, logs and history. None of that is published: the tool goes public as a new
+repository.
+
+1. Rename the private repository to `<tool>-private`. Create an empty public `<tool>` and push
+   one commit that holds the tree, as `main`, and nothing else. Never `--tags` or `--mirror`,
+   and never the old checkout's own `main`.
+2. Wait for `ci`, then switch on GitHub Pages from the `docs` folder:
    `gh api -X POST repos/dmitryduev/<tool>/pages -f 'source[branch]=main' -f 'source[path]=/docs'`.
    Within ten minutes
    `curl -fsSL https://dmitryduev.github.io/<tool>/install.sh | cmp - docs/install.sh` is silent.
    From then on `docs/install.sh` is live the moment it reaches `main`, with no release in
    between, and everything else under `docs/` is a web page too.
-3. After the first full release, run the sync above, then try the README's install line in a
-   throwaway container.
+3. Add its name to `tools.txt` here.
+4. Release `v0.1.0` at once, steps 3 and 4 above: until a full release exists, every install
+   line in the README fails.
+5. Try the README's install lines in a throwaway container.
 
 ### The five shared files
 
@@ -91,7 +103,10 @@ uv itself pins, writes that file only if it is absent and deletes nothing.
 - Attestations are off, so that a release can be rehearsed in a private repository. One line,
   `github-attestations = true`, turns them on for a public one.
 - The installer checks the archive against the checksum written into it only where `sha256sum`
-  is on PATH; elsewhere it says so and installs anyway.
+  is on PATH; elsewhere it says so and installs anyway, and `update` then reports the
+  installer's version, not the archive's.
+- The installer writes its receipt with `sed`: in a home folder whose path holds `&` or `,` the
+  receipt names no real folder, and `<tool> update` refuses. The install itself works.
 
 ### Rehearsing
 
