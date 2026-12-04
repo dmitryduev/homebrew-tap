@@ -65,7 +65,9 @@ repository.
    between, and everything else under `docs/` is a web page too.
 3. Add its name to `tools.txt` here.
 4. Release `v0.1.0` at once, steps 3 and 4 above: until a full release exists, every install
-   line in the README fails.
+   line in the README fails. Make the tag in a clone of the public repository, never in the old
+   checkout, where git would push the private history along with it without a word; push it only
+   when `git rev-list --count v0.1.0` prints 1.
 5. Try the README's install lines in a throwaway container.
 
 ### The five shared files
