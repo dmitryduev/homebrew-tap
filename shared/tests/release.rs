@@ -43,7 +43,8 @@ exit "$CURL_EXIT"
     assert_eq!(run("0"), (ran, Some(7)));
     assert_eq!(run("22"), (String::new(), Some(1)));
     let text = fs::read_to_string(launcher).unwrap();
-    assert!(text.ends_with("}\nmain \"$@\"\n"), "everything is in main, called on the last line");
+    let last = "}\n{ main \"$@\"; }\n";
+    assert!(text.ends_with(last), "everything is in main, called on the last line, in braces");
 }
 
 #[test]

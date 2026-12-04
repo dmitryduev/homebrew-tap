@@ -34,7 +34,7 @@ fn here() -> &'static Path {
 /// A scene: a folder of the test's own under the build's temporary folder, with the two stand-ins in
 /// `bin`, an empty `tmp`, and in `config` the receipt of an installer that installed into `receipt_for`.
 /// Four files in it say what happens next: `latest` (the tag GitHub names, or none), `download` (what
-/// becomes of the download: ok, 404, page, cut, big), `ending` (the installer's exit status, or deaf: gone
+/// becomes of the download: ok, 404, page, note, cut, big), `ending` (the installer's exit status, or deaf: gone
 /// before it has read anything, saying all is well) and `installs` (the version its receipt will name, or
 /// nothing: it writes none).
 /// `calls` is where the stand-ins write down how they were started, and `given` is what sh was handed.
@@ -69,6 +69,7 @@ case " $* " in
         while [ $n -lt 5000 ]; do echo ': a line of a long, long installer, which no pipe holds whole'; n=$((n + 1)); done ;;
     404) case " $* " in *" --fail "*) echo 'curl: (22) 404' >&2; exit 22 ;; *) echo 'Not Found' ;; esac ;;
     page) echo '<html>Please sign in to the hotel network</html>' ;;
+    note) echo '# not a script' ;;
     esac ;;
 esac
 "#,
@@ -249,8 +250,14 @@ fn update_downloads_the_installer_and_then_hands_it_to_sh() {
         assert!(!ran(&home), "{tag}: sh was run");
     }
     // The download fails: the installer is not where the release says; the download is cut off half way;
-    // something answers in GitHub's place with a page of its own and says all is well. Nothing is run.
-    let why = [("404", "curl: exit status: 22"), ("cut", "curl: exit status: 18"), ("page", "not a script")];
+    // something answers in GitHub's place with a page of its own, or with a line that only starts like a
+    // script, and says all is well. Nothing is run.
+    let why = [
+        ("404", "curl: exit status: 22"),
+        ("cut", "curl: exit status: 18"),
+        ("page", "not a script"),
+        ("note", "not a script"),
+    ];
     for (download, why) in why {
         next(&home, "v99.0.0", download, "0");
         let (code, said, err) = run(&home, &["update"]);
@@ -263,22 +270,24 @@ fn update_downloads_the_installer_and_then_hands_it_to_sh() {
     next(&home, "v99.0.0", "ok", "3");
     let (code, said, err) = run(&home, &["update"]);
     assert_eq!((code, said.as_str()), (Some(1), ""), "{err}");
+    let look = format!("`{NAME} --version` says what is there now\n");
     assert!(err.contains("the installer of v99.0.0 did not finish (exit status: 3)"), "{err}");
+    assert!(err.ends_with(&look), "{err}");
     // sh is gone before it has read a long script: the same, in words, and not a death of a broken pipe
     next(&home, "v99.0.0", "big", "deaf");
     let (code, said, err) = run(&home, &["update"]);
     assert_eq!((code, said.as_str()), (Some(1), ""), "{err}");
     assert!(err.contains("the installer of v99.0.0 did not finish"), "{err}");
     // The installer says all is well, and the receipt does not: the release named v99.0.0 held the files
-    // of another version; or the installer wrote no receipt, and the one of the run before is still there.
-    // The update is not said to be done.
-    for installs in ["0.0.9", "nothing"] {
+    // of another version, an earlier one or a later; or the installer wrote no receipt, and the one of the
+    // run before is still there. The update is not said to be done.
+    for (installs, names) in [("0.0.9", "0.0.9"), ("nothing", "0.0.9"), ("100.0.0", "100.0.0")] {
         next(&home, "v99.0.0", "ok", "0");
         std::fs::write(home.join("installs"), installs).unwrap();
         let (code, said, err) = run(&home, &["update"]);
         assert_eq!((code, said.as_str()), (Some(1), ""), "{installs}: {err}");
-        let why = "the installer of v99.0.0 ran, but by its receipt 0.0.9 is installed";
-        assert!(err.contains(why), "{installs}: {err}");
+        let why = format!("the installer of v99.0.0 ran, but its receipt names {names}: ");
+        assert!(err.contains(&why) && err.ends_with(&look), "{installs}: {err}");
     }
     assert_eq!(files(&home), before);
     std::fs::remove_dir_all(&home).unwrap();
@@ -303,6 +312,12 @@ fn the_receipt_is_found_as_the_installer_leaves_it() {
             assert_eq!(said.contains("v99.0.0 is out"), xdg.is_empty(), "{xdg:?}: {said}{err}");
         }
     }
+    // a whole update tells the installer the folder as the receipt names it, not as it resolves
+    let more = [("HOME", at_home.as_str()), ("XDG_CONFIG_HOME", "")];
+    let (code, _, err) = run_at(Path::new(PROGRAM), &home, &["update"], &more);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    let told = format!("sh -s {}={here}/../{folder} {}=1", var("INSTALL_DIR"), var("NO_MODIFY_PATH"));
+    assert_eq!(calls(&home).last(), Some(&told));
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -323,5 +338,10 @@ fn another_base_is_asked_when_the_installers_variable_names_one() {
         format!("{curl} --fail --location {repo}/releases/download/v99.0.0/{NAME}-installer.sh"),
     ];
     assert_eq!(calls(&home)[..2], expected);
+    // the variable set and empty names none: github.com is asked, and nothing is said of it
+    next(&home, "v99.0.0", "ok", "0");
+    let (code, _, err) = run_at(Path::new(PROGRAM), &home, &["update", "--check"], &[(&key, "")]);
+    assert_eq!((code, err.as_str()), (Some(0), ""));
+    assert_eq!(calls(&home), [format!("{} --head {REPOSITORY}/releases/latest", self::curl())]);
     std::fs::remove_dir_all(&home).unwrap();
 }

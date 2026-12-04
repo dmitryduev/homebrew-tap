@@ -105,14 +105,15 @@ pub fn installed() -> Result<PathBuf, String> {
 }
 
 /// The tag in the answer to a request for `REPOSITORY/releases/latest`, which GitHub redirects to
-/// `REPOSITORY/releases/tag/TAG`. Only a tag that reads as a version is one: it goes into a URL next.
+/// `REPOSITORY/releases/tag/TAG`. Only a short tag that reads as a version is one: it goes into a URL
+/// next, and into what is said.
 fn latest_tag(headers: &str) -> Option<String> {
     let location = headers
         .lines()
         .filter_map(|line| line.split_once(':'))
         .find(|(key, _)| key.trim().eq_ignore_ascii_case("location"))?;
     let tag = location.1.trim().rsplit_once("/releases/tag/")?.1;
-    let plain = tag.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c));
+    let plain = tag.len() <= 64 && tag.chars().all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c));
     (plain && order(tag).is_some()).then(|| tag.to_string())
 }
 
@@ -192,16 +193,19 @@ pub fn update(check: bool) -> Result<String, String> {
     // a sh that stops before it has read the whole script has failed, whatever it says of itself
     let fed = sh.stdin.take().is_some_and(|mut stdin| stdin.write_all(&script).is_ok());
     let done = sh.wait().map_err(|e| format!("cannot run sh: {e}"))?;
+    // An installer that failed may have replaced the program before it did, and so may one that could
+    // not write its receipt: neither message below says which program is there, only how to find out.
+    let look = format!("`{NAME} --version` says what is there now");
     if !(fed && done.success()) {
-        return Err(format!("the installer of {tag} did not finish ({done}): nothing says it was installed"));
+        return Err(format!("the installer of {tag} did not finish ({done}): {look}"));
     }
     // The installer writes a receipt for what it installed. One that names another version means that
-    // the release called {tag} did not hold {tag}, or that nothing was installed: said so, and not that
+    // the release called {tag} did not hold {tag}, or that no receipt was written: said so, and not that
     // all is well.
     let now = receipt_text(&receipt(), "version").unwrap_or_default();
     if order(&now) != order(&tag) {
         let now = if now.is_empty() { "no version" } else { &now };
-        return Err(format!("the installer of {tag} ran, but by its receipt {now} is installed"));
+        return Err(format!("the installer of {tag} ran, but its receipt names {now}: {look}"));
     }
     Ok(format!("{NAME} {VERSION} is now {tag}, in {into}. What changed: {repo}/releases/tag/{tag}"))
 }
@@ -230,6 +234,7 @@ mod tests {
         let not_one = ["", "{}", r#"{"install_prefix":""}"#, r#"{"install_prefix":7}"#, r#"{"x":"/a"}"#];
         assert_eq!(not_one.map(named), [const { None }; 5]);
         assert_eq!(named(r#"{"install_prefix":"/a"#), None, "a receipt that was cut off");
+        assert_eq!(named(r#"{"install_prefix":7,"x":"/a"}"#), None, "the text of the next key is not its");
         // the version is the tool's, wherever dist's own stands: as 0.32.0 writes a receipt, and as 0.34.0
         let old = r#"{"install_prefix":"/a","provider":{"version":"0.32.0"},"version":"1.2.3"}"#;
         let new = r#"{"version":"1.2.3","provider":{"version":"0.34.0"},"binaries":["v"]}"#;
@@ -251,11 +256,14 @@ mod tests {
         assert_eq!(latest_tag(&answer.replace("v0.1.1", "v0.2.0-rc.1")).as_deref(), Some("v0.2.0-rc.1"));
         // no releases yet (GitHub sends the browser to the list), not found, and a tag that is no version
         assert_eq!(latest_tag(&answer.replace("/tag/v0.1.1", "")), None);
+        assert_eq!(latest_tag(&answer.replace("/releases/tag/", "/tag/")), None);
         assert_eq!(latest_tag("HTTP/2 404 \r\nserver: GitHub.com\r\n\r\n"), None);
-        // (the last five are versions but for one character, which only the list of characters stops)
+        // (the last seven are versions but for one character, which only the list of characters stops;
+        // and a version of 65 characters is too long to be one)
         let odd = "nightly|v1||v0.1.1/../../evil|v0.1.1?x=1|v0.1.1 x|v1.0.0;rm -rf ~|\
-                   v0.1.1-rc/../../evil|v0.1.1-rc?x=1|v0.1.1-rc 2|v0.1.1-$(id)|v0.1.1-rc_1";
-        for odd in odd.split('|') {
+                   v0.1.1-rc/../../evil|v0.1.1-rc?x=1|v0.1.1-rc 2|v0.1.1-$(id)|v0.1.1-rc_1|v0.1.1-rc?|v0.1.1-ré";
+        let long = format!("v0.1.1-{}", "a".repeat(58));
+        for odd in odd.split('|').chain([long.as_str()]) {
             assert_eq!(latest_tag(&answer.replace("v0.1.1", odd)), None, "{odd}");
         }
     }
