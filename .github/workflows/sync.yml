@@ -1,17 +1,20 @@
-# Copy each tool's formula from its latest GitHub release into Formula/.
-# Pull, not push: the tool repos need no token for this one.
 name: sync
+
+# Copies each tool's formula from its latest release into Formula/, then checks that the files the
+# tools share (shared/) are the same bytes in every released tool. The list of tools is tools.txt.
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 */6 * * *"
+
 permissions:
   contents: write
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Fetch formulae
         run: |
           mkdir -p Formula
@@ -21,6 +24,9 @@ jobs:
             if curl -fsSL --retry 2 -o "/tmp/${tool}.rb" "$url" && grep -q "^class " "/tmp/${tool}.rb"; then
               mv "/tmp/${tool}.rb" "Formula/${tool}.rb"
               echo "ok: ${tool}"
+            elif [ -f "Formula/${tool}.rb" ]; then
+              echo "::error::${tool} has a formula here, and its latest one could not be fetched (${url})"
+              echo "${tool}" >> /tmp/failed
             else
               echo "no formula yet for ${tool} (${url})"
             fi
@@ -33,3 +39,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Sync formulae from the latest releases"
           git push
+      - name: Shared files are the same in every released tool
+        run: |
+          while read -r tool; do
+            [ -f "Formula/${tool}.rb" ] || continue
+            find shared -type f | while read -r file; do
+              path="${file#shared/}"
+              url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY_OWNER}/${tool}/HEAD/${path}"
+              if curl -fsSL --retry 2 "$url" | cmp -s - "$file"; then
+                echo "same: ${tool}/${path}"
+              else
+                echo "::error::${tool}/${path} is not shared/${path}"
+                echo "${tool}/${path}" >> /tmp/failed
+              fi
+            done
+          done < tools.txt
+      - name: Fail if a formula was not fetched or a shared file differs
+        run: test ! -s /tmp/failed
